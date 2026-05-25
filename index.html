@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pomodoro</title>
+<style>
+  :root {
+    --focus: #e74c3c;
+    --focus-bg: rgba(231, 76, 60, 0.12);
+    --break: #2ecc71;
+    --break-bg: rgba(46, 204, 113, 0.12);
+    --bg: #1a1a2e;
+    --surface: #16213e;
+    --text: #eee;
+    --sub: #888;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    overflow: hidden;
+    border-radius: 16px;
+    user-select: none;
+    -webkit-app-region: drag;
+  }
+
+  /* Title bar */
+  .titlebar {
+    width: 100%; height: 32px;
+    display: flex; align-items: center; justify-content: center;
+    gap: 6px;
+    padding: 0 12px;
+    -webkit-app-region: drag;
+  }
+  .titlebar span { font-size: 11px; color: var(--sub); letter-spacing: 2px; text-transform: uppercase; }
+
+  .titlebar .actions {
+    margin-left: auto; display: flex; gap: 6px;
+    -webkit-app-region: no-drag;
+  }
+  .titlebar .actions button {
+    width: 12px; height: 12px; border-radius: 50%; border: none; cursor: pointer; opacity: 0.7; transition: opacity .2s;
+  }
+  .titlebar .actions button:hover { opacity: 1; }
+  .btn-close { background: #e74c3c; }
+  .btn-pin  { background: #f1c40f; }
+
+  /* Timer ring */
+  .ring-wrap {
+    position: relative;
+    width: 240px; height: 240px;
+    margin-top: 8px;
+    -webkit-app-region: no-drag;
+  }
+  .ring-wrap svg { transform: rotate(-90deg); }
+  .ring-bg { fill: none; stroke: #2a2a4a; stroke-width: 8; }
+  .ring-fg {
+    fill: none; stroke-width: 8; stroke-linecap: round;
+    transition: stroke-dashoffset 0.3s linear, stroke .4s;
+  }
+
+  .timer-text {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+  }
+  .timer-text .time {
+    font-size: 56px; font-weight: 300; letter-spacing: 2px; font-variant-numeric: tabular-nums;
+  }
+  .timer-text .mode {
+    font-size: 13px; color: var(--sub); letter-spacing: 3px; text-transform: uppercase; margin-top: 4px;
+  }
+
+  /* Controls */
+  .controls {
+    display: flex; gap: 16px; margin-top: 20px;
+    -webkit-app-region: no-drag;
+  }
+  .controls button {
+    width: 52px; height: 52px; border-radius: 50%; border: 2px solid #444;
+    background: transparent; color: var(--text); font-size: 18px;
+    cursor: pointer; transition: all .2s;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .controls button:hover { border-color: #888; background: rgba(255,255,255,0.05); }
+  .controls button:active { transform: scale(0.94); }
+  .controls .btn-start {
+    width: 64px; height: 64px; font-size: 22px;
+    border-color: var(--focus);
+  }
+
+  /* Session */
+  .sessions {
+    margin-top: 14px;
+    display: flex; gap: 6px; align-items: center;
+    -webkit-app-region: no-drag;
+  }
+  .sessions .dot {
+    width: 10px; height: 10px; border-radius: 50%;
+    background: #333; transition: background .3s;
+  }
+  .sessions .dot.done { background: var(--focus); }
+
+  /* Settings row */
+  .settings {
+    display: flex; gap: 12px; margin-top: 14px;
+    -webkit-app-region: no-drag;
+  }
+  .settings .dur {
+    display: flex; align-items: center; gap: 4px;
+    font-size: 12px; color: var(--sub);
+  }
+  .settings .dur button {
+    width: 24px; height: 24px; border-radius: 50%;
+    border: 1px solid #444; background: transparent; color: var(--sub);
+    cursor: pointer; font-size: 14px; line-height: 1;
+    transition: all .2s;
+  }
+  .settings .dur button:hover { border-color: #888; color: var(--text); }
+  .settings .dur span { min-width: 32px; text-align: center; }
+</style>
+</head>
+<body>
+
+<div class="titlebar">
+  <span>Pomodoro</span>
+  <div class="actions">
+    <button class="btn-pin" title="Toggle always on top" onclick="togglePin()"></button>
+    <button class="btn-close" title="Close to tray" onclick="window.pomodoro.close()"></button>
+  </div>
+</div>
+
+<div class="ring-wrap">
+  <svg width="240" height="240" viewBox="0 0 240 240">
+    <circle class="ring-bg" cx="120" cy="120" r="112"/>
+    <circle class="ring-fg" id="ring" cx="120" cy="120" r="112"
+      stroke-dasharray="703.7" stroke-dashoffset="0"/>
+  </svg>
+  <div class="timer-text">
+    <div class="time" id="time">25:00</div>
+    <div class="mode" id="mode">Focus</div>
+  </div>
+</div>
+
+<div class="controls">
+  <button onclick="reset()" title="Reset">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 4v6h6"/><path d="M3.5 15a9 9 0 102.1-8.3L1 10"/></svg>
+  </button>
+  <button class="btn-start" id="btnStart" onclick="toggleTimer()">
+    <svg id="iconPlay" width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><polygon points="6,3 20,12 6,21"/></svg>
+    <svg id="iconPause" width="24" height="24" viewBox="0 0 24 24" fill="currentColor" style="display:none"><rect x="5" y="3" width="5" height="18"/><rect x="14" y="3" width="5" height="18"/></svg>
+  </button>
+  <button onclick="skip()" title="Skip">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5,4 15,12 5,20 15,12"/><line x1="19" y1="5" x2="19" y2="19"/></svg>
+  </button>
+</div>
+
+<div class="sessions" id="sessions"></div>
+
+<div class="settings">
+  <div class="dur">
+    Focus
+    <button onclick="adjustDuration(-5)">-</button>
+    <span id="focusDur">25</span>m
+    <button onclick="adjustDuration(5)">+</button>
+  </div>
+  <div class="dur">
+    Break
+    <button onclick="adjustBreak(-1)">-</button>
+    <span id="breakDur">5</span>m
+    <button onclick="adjustBreak(1)">+</button>
+  </div>
+</div>
+
+<script>
+  const CIRC = 2 * Math.PI * 112; // ~703.7
+
+  let focusMin = parseInt(localStorage.getItem('pom_focus') || '25');
+  let breakMin = parseInt(localStorage.getItem('pom_break') || '5');
+  let sessions  = parseInt(localStorage.getItem('pom_sessions') || '0');
+  let timeLeft  = focusMin * 60;
+  let isFocus   = true;
+  let running   = false;
+  let interval  = null;
+  let pinned    = true;
+
+  const $time     = document.getElementById('time');
+  const $mode     = document.getElementById('mode');
+  const $ring     = document.getElementById('ring');
+  const $btnStart = document.getElementById('btnStart');
+  const $iconPlay = document.getElementById('iconPlay');
+  const $iconPause= document.getElementById('iconPause');
+  const $focusDur = document.getElementById('focusDur');
+  const $breakDur = document.getElementById('breakDur');
+
+  function fmt(sec) {
+    const m = String(Math.floor(sec / 60)).padStart(2, '0');
+    const s = String(sec % 60).padStart(2, '0');
+    return `${m}:${s}`;
+  }
+
+  function updateDisplay() {
+    $time.textContent = fmt(timeLeft);
+    const total = isFocus ? focusMin * 60 : breakMin * 60;
+    const pct = timeLeft / total;
+    $ring.style.strokeDashoffset = CIRC * (1 - pct);
+    $ring.style.stroke = isFocus ? 'var(--focus)' : 'var(--break)';
+    $mode.textContent = isFocus ? 'Focus' : 'Break';
+    $mode.style.color = isFocus ? 'var(--focus)' : 'var(--break)';
+    $btnStart.style.borderColor = isFocus ? 'var(--focus)' : 'var(--break)';
+  }
+
+  function renderSessions() {
+    const el = document.getElementById('sessions');
+    el.innerHTML = '';
+    for (let i = 0; i < 8; i++) {
+      const d = document.createElement('div');
+      d.className = 'dot' + (i < (sessions % 8) ? ' done' : '');
+      el.appendChild(d);
+    }
+  }
+
+  function tick() {
+    if (timeLeft <= 0) {
+      clearInterval(interval);
+      running = false;
+      $iconPlay.style.display = '';
+      $iconPause.style.display = 'none';
+
+      if (isFocus) {
+        sessions++;
+        localStorage.setItem('pom_sessions', sessions);
+        renderSessions();
+        window.pomodoro.notify({ title: 'Focus session complete!', body: 'Time for a break.' });
+      } else {
+        window.pomodoro.notify({ title: 'Break over!', body: 'Ready to focus?' });
+      }
+
+      // Play a simple beep using Web Audio
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.connect(gain); gain.connect(ctx.destination);
+        osc.frequency.value = 800; osc.type = 'sine';
+        gain.gain.setValueAtTime(0.3, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.4);
+        osc.start(); osc.stop(ctx.currentTime + 0.4);
+      } catch (_) {}
+
+      // Switch mode
+      isFocus = !isFocus;
+      timeLeft = isFocus ? focusMin * 60 : breakMin * 60;
+      updateDisplay();
+      return;
+    }
+    timeLeft--;
+    updateDisplay();
+  }
+
+  function toggleTimer() {
+    if (running) {
+      clearInterval(interval);
+      running = false;
+      $iconPlay.style.display = '';
+      $iconPause.style.display = 'none';
+    } else {
+      interval = setInterval(tick, 1000);
+      running = true;
+      $iconPlay.style.display = 'none';
+      $iconPause.style.display = '';
+    }
+  }
+
+  function reset() {
+    clearInterval(interval);
+    running = false;
+    isFocus = true;
+    timeLeft = focusMin * 60;
+    $iconPlay.style.display = '';
+    $iconPause.style.display = 'none';
+    updateDisplay();
+  }
+
+  function skip() {
+    clearInterval(interval);
+    running = false;
+    isFocus = !isFocus;
+    timeLeft = isFocus ? focusMin * 60 : breakMin * 60;
+    $iconPlay.style.display = '';
+    $iconPause.style.display = 'none';
+    updateDisplay();
+  }
+
+  function adjustDuration(d) {
+    focusMin = Math.max(5, Math.min(60, focusMin + d));
+    localStorage.setItem('pom_focus', focusMin);
+    $focusDur.textContent = focusMin;
+    if (!running && isFocus) { timeLeft = focusMin * 60; updateDisplay(); }
+  }
+
+  function adjustBreak(d) {
+    breakMin = Math.max(1, Math.min(30, breakMin + d));
+    localStorage.setItem('pom_break', breakMin);
+    $breakDur.textContent = breakMin;
+    if (!running && !isFocus) { timeLeft = breakMin * 60; updateDisplay(); }
+  }
+
+  function togglePin() {
+    pinned = !pinned;
+    window.pomodoro.setAlwaysOnTop(pinned);
+  }
+
+  // Init
+  $focusDur.textContent = focusMin;
+  $breakDur.textContent = breakMin;
+  $ring.style.strokeDasharray = CIRC;
+  $ring.style.strokeDashoffset = '0';
+  updateDisplay();
+  renderSessions();
+</script>
+</body>
+</html>
